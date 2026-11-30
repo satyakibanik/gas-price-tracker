@@ -41,6 +41,8 @@ let observations = [];
 let stationGrades = [];
 const selectedGrades = new Set(['unleaded']);
 let activeDot;
+let touchStart;
+const dotTooltips = new WeakMap();
 
 function hideTooltip() {
   activeDot?.classList.remove('tooltip-dot');
@@ -50,6 +52,7 @@ function hideTooltip() {
 
 function draw() {
   hideTooltip();
+  touchStart = undefined;
   const visibleGrades = stationGrades.filter(([type]) => selectedGrades.has(type));
   if (!visibleGrades.length) return;
   const width = chart.clientWidth;
@@ -120,7 +123,7 @@ function draw() {
       dot.addEventListener('pointerleave', event => {
         if (event.pointerType !== 'touch' && activeDot === dot) hideTooltip();
       });
-      dot.addEventListener('click', () => showTooltip(dot, date, prices));
+      dotTooltips.set(dot, () => showTooltip(dot, date, prices));
       chart.append(dot);
       previous = point;
     }
@@ -132,8 +135,29 @@ function closeResults() {
   search.setAttribute('aria-expanded', 'false');
 }
 
-chart.addEventListener('click', event => {
-  if (event.target.localName !== 'circle') hideTooltip();
+chart.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.pointerType !== 'touch') return;
+  touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target };
+});
+
+chart.addEventListener('pointermove', event => {
+  if (touchStart?.id === event.pointerId && Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 8) {
+    touchStart = undefined;
+  }
+});
+
+chart.addEventListener('pointercancel', event => {
+  if (touchStart?.id === event.pointerId) touchStart = undefined;
+});
+
+chart.addEventListener('pointerup', event => {
+  if (touchStart?.id !== event.pointerId) return;
+  const { x, y, target } = touchStart;
+  touchStart = undefined;
+  if (Math.hypot(event.clientX - x, event.clientY - y) > 8) return;
+  const showTooltip = dotTooltips.get(target);
+  if (showTooltip) showTooltip();
+  else hideTooltip();
 });
 
 document.addEventListener('pointerdown', event => {
