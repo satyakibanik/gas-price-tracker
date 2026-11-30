@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Daily prices at Sam’s Club fuel centers.">
   <title>Sam’s Club Fuel Prices</title>
-  <link rel="stylesheet" href="style.css?v=paper-and-ink">
-  <script type="module" src="app.js?v=unleaded-default"></script>
-  <script defer src="price-update.js"></script>
+  <link rel="stylesheet" href="style.css?v=pinned-locations">
+  <script type="module" src="app.js?v=pinned-locations"></script>
 </head>
 <body>
   <main>
@@ -21,16 +20,24 @@
     <div class="lookup">
       <label class="visually-hidden" for="search">Find a fuel center</label>
       <span class="magnifier" aria-hidden="true"></span>
-      <input id="search" type="search" placeholder="Search city, state, address, ZIP, or club number" autocomplete="off" aria-controls="results" aria-expanded="false" aria-haspopup="true" disabled>
+      <input id="search" type="search" placeholder="Search city, state, address, ZIP, or club number" autocomplete="off" aria-controls="results" aria-describedby="search-help" aria-expanded="false" aria-haspopup="true" disabled>
       <ul id="results" aria-label="Fuel centers" hidden></ul>
     </div>
+    <p id="search-help" class="search-help">Choose a search result to pin it for this session.</p>
+    <section class="pinned-locations" aria-labelledby="pinned-heading" hidden>
+      <h2 id="pinned-heading">Pinned locations</h2>
+      <ul id="pinned-list"></ul>
+    </section>
     <section id="panel" aria-labelledby="location" hidden>
       <div class="panel-top">
         <div>
-          <h2 id="location"></h2>
+          <h2 id="location" tabindex="-1"></h2>
           <p id="address"></p>
         </div>
-        <span id="count"></span>
+        <div class="panel-actions">
+          <span id="count"></span>
+          <button id="pin-location" type="button">Pin location</button>
+        </div>
       </div>
       <ul id="legend" aria-label="Fuel grades shown on the chart"></ul>
       <div class="plot">
