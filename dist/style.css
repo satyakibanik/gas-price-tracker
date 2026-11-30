@@ -22,6 +22,24 @@ body { margin: 0; }
 main { max-width: 912px; margin: clamp(32px, 6vw, 72px) auto 32px; padding: 0 24px; }
 h1 { margin: 0 0 24px; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.1; letter-spacing: -.055em; }
 .lookup { position: relative; margin-bottom: 24px; }
+.lookup:has(+ .search-help) { margin-bottom: 8px; }
+.search-help { margin-bottom: 20px; color: var(--muted); font-size: .8rem; }
+.pinned-locations { margin-bottom: 20px; }
+.pinned-locations h2 { margin-bottom: 8px; }
+#pinned-list { display: flex; flex-wrap: wrap; gap: 8px; }
+#pinned-list li { display: flex; align-items: stretch; max-width: 100%; }
+#pinned-list a, #pinned-list button, #pin-location {
+  min-height: 36px;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  color: inherit;
+  font-size: .8rem;
+}
+#pinned-list a { display: grid; align-content: center; padding: 4px 8px; border-radius: 3px 0 0 3px; }
+#pinned-list a[aria-current] { color: var(--surface); background: var(--ink); text-decoration: none; }
+#pinned-list button { border-left: 0; border-radius: 0 3px 3px 0; min-width: 36px; font-size: 1rem; cursor: pointer; }
+.panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+#pin-location { border-radius: 3px; padding: 4px 8px; cursor: pointer; }
 #search, #panel, .trip-comparison section { background: var(--surface); border: 1px solid var(--ink); }
 #search { width: 100%; min-height: 56px; border-radius: 3px; padding: 12px 16px 12px 46px; font: inherit; color: inherit; }
 #search::placeholder { color: var(--muted); }
@@ -65,8 +83,9 @@ a { color: var(--ink); text-underline-offset: 3px; }
   background: var(--ink);
   color: var(--surface);
   font-size: .875rem;
-
+  max-width: 100%;
 }
+.tooltip-update { margin-top: 4px; color: var(--muted); font-size: .75rem; }
 
 .view-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .view-tabs a { padding: 5px 13px; border-radius: 3px; text-decoration: none; }

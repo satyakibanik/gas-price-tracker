@@ -1,10 +1,14 @@
 import { stateNames } from './state-names.js';
+import { priceUpdate } from './price-update.js?v=shared-timestamp';
 
 const byId = id => document.getElementById(id);
 const search = byId('search');
 const results = byId('results');
 const chart = byId('chart');
 const tooltip = byId('price-tooltip');
+const pinnedList = byId('pinned-list');
+const pinButton = byId('pin-location');
+const sessionKey = 'fuel-center-pins';
 const grades = [
   ['unleaded', '#1759bd'], ['midgrade', '#a44c11'],
   ['premium', '#7944b4'], ['diesel', '#087567'],
@@ -24,7 +28,15 @@ function svg(tag, attrs = {}, content = '') {
   return node;
 }
 
-let locations, history, selected;
+const tooltipUpdate = document.createElement('div');
+tooltipUpdate.className = 'tooltip-update';
+tooltipUpdate.textContent = 'Last updated: unavailable';
+priceUpdate.then(time => {
+  if (time) tooltipUpdate.replaceChildren('Last updated: ', time.cloneNode(true), ' (dataset)');
+});
+
+let locations, clubsById, history, selected;
+const pinned = new Set();
 let observations = [];
 let stationGrades = [];
 const selectedGrades = new Set(['unleaded']);
@@ -69,6 +81,7 @@ function draw() {
       row.textContent = label(type) + ' ' + money(prices[type]);
       tooltip.append(row);
     }
+    tooltip.append(tooltipUpdate);
     tooltip.hidden = false;
     tooltip.style.left = Math.max(0, Math.min(width - tooltip.offsetWidth, pointerX + 12)) + 'px';
     tooltip.style.top = Math.max(0, pointerY - tooltip.offsetHeight - 10) + 'px';
@@ -108,7 +121,7 @@ function draw() {
       }
       const dot = svg('circle', { cx: x(point.day), cy: y(point.price), r: 5, fill: color, stroke: 'white', 'stroke-width': 1.5 });
       chart.append(dot);
-    previous = point;
+      previous = point;
     }
   }
 }
@@ -122,9 +135,70 @@ document.addEventListener('pointerdown', event => {
   if (!chart.contains(event.target)) tooltip.hidden = true;
 });
 
+function saveSelection() {
+  try {
+    sessionStorage.setItem(sessionKey, JSON.stringify({ pinned: [...pinned], active: selected.id }));
+  } catch {
+    // Keep the selection in memory when session storage is unavailable.
+  }
+}
+
+function locationLink(location, pinOnClick = false) {
+  const link = document.createElement('a');
+  link.href = './?' + new URLSearchParams({ club: location.id });
+  link.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (pinOnClick) pinned.add(location.id);
+    if (window.location.href !== link.href) {
+      window.history.replaceState({ club: selected.id }, '');
+      window.history.pushState(null, '', link.href);
+    }
+    select(location);
+    byId('location').focus({ preventScroll: true });
+  });
+  return link;
+}
+
+function renderPinned() {
+  pinnedList.replaceChildren();
+  pinnedList.parentElement.hidden = !pinned.size;
+  pinButton.hidden = pinned.has(selected.id);
+  for (const id of pinned) {
+    const location = clubsById.get(id);
+    const item = document.createElement('li');
+    const link = locationLink(location);
+    link.textContent = `${location.city} · #${id}`;
+    if (id === selected.id) link.setAttribute('aria-current', 'true');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Unpin ${location.city} · #${id}`);
+    remove.addEventListener('click', () => {
+      const index = [...pinned].indexOf(id);
+      pinned.delete(id);
+      saveSelection();
+      renderPinned();
+      const remaining = pinnedList.querySelectorAll('button');
+      (remaining[Math.min(index, remaining.length - 1)] ?? pinButton).focus();
+    });
+    item.append(link, remove);
+    pinnedList.append(item);
+  }
+}
+
+pinButton.addEventListener('click', () => {
+  pinned.add(selected.id);
+  saveSelection();
+  renderPinned();
+  pinnedList.querySelector('[aria-current]').focus();
+});
+
 function select(location) {
   selected = location;
-  search.value = location.city;
+  saveSelection();
+  renderPinned();
+  search.value = '';
   closeResults();
   observations = Object.entries(history[location.id] ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const latest = observations.at(-1);
@@ -176,7 +250,7 @@ function select(location) {
 }
 
 function showResults() {
-  const terms = search.value === selected?.city ? [] : tokens(search.value);
+  const terms = tokens(search.value);
   results.replaceChildren();
   for (const location of locations) {
     if (!terms.length && results.children.length === 15) break;
@@ -184,8 +258,7 @@ function showResults() {
     const searchable = tokens(`Sams Sam's Club fuel center ${location.id} ${location.city} ${location.address} ${state}`);
     if (!terms.every(term => searchable.some(word => word.startsWith(term)))) continue;
     const listItem = document.createElement('li');
-    const link = document.createElement('a');
-    link.href = './?' + new URLSearchParams({ club: location.id });
+    const link = locationLink(location, true);
     const address = document.createElement('small');
     address.textContent = location.address === location.city ? '' : location.address;
     link.append(`${location.city} · #${location.id}`, address);
@@ -203,12 +276,33 @@ function showResults() {
   search.setAttribute('aria-expanded', 'true');
 }
 
+function restoreSelection() {
+  let active = selected?.id;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    if (saved) {
+      pinned.clear();
+      if (Array.isArray(saved.pinned)) {
+        for (const id of saved.pinned) {
+          if (clubsById.has(id)) pinned.add(id);
+        }
+      }
+      active = saved.active;
+    }
+  } catch {
+    // Use the current selection or the default if storage could not be read.
+  }
+  const requested = new URLSearchParams(window.location.search).get('club') ?? window.history.state?.club;
+  select(clubsById.get(requested) ?? clubsById.get(active) ?? locations[0]);
+}
+
 try {
   [locations, history] = await Promise.all(['locations.json', 'prices.json'].map(async path => {
     const response = await fetch(path, { cache: 'no-cache' });
     if (!response.ok) throw new Error(path);
     return response.json();
   }));
+  clubsById = new Map(locations.map(location => [location.id, location]));
   search.disabled = false;
   search.addEventListener('focus', showResults);
   search.addEventListener('input', showResults);
@@ -233,8 +327,11 @@ try {
   }
   document.addEventListener('click', dismissOutside);
   document.addEventListener('focusin', dismissOutside);
-  const requestedClub = new URLSearchParams(window.location.search).get('club');
-  select(locations.find(location => location.id === requestedClub) ?? locations[0]);
+  restoreSelection();
+  window.addEventListener('popstate', restoreSelection);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) restoreSelection();
+  });
   new ResizeObserver(draw).observe(chart.parentElement);
 } catch (error) {
   byId('status').textContent = 'Fuel price data could not be loaded.';
