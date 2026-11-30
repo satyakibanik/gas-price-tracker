@@ -42,7 +42,7 @@ let stationGrades = [];
 const selectedGrades = new Set(['unleaded']);
 let activeDot;
 let touchStart;
-const dotTooltips = new WeakMap();
+const plottedDots = [];
 
 function hideTooltip() {
   activeDot?.classList.remove('tooltip-dot');
@@ -53,6 +53,7 @@ function hideTooltip() {
 function draw() {
   hideTooltip();
   touchStart = undefined;
+  plottedDots.length = 0;
   const visibleGrades = stationGrades.filter(([type]) => selectedGrades.has(type));
   if (!visibleGrades.length) return;
   const width = chart.clientWidth;
@@ -117,13 +118,7 @@ function draw() {
       }
       const dotX = x(point.day), dotY = y(point.price);
       const dot = svg('circle', { cx: dotX, cy: dotY, r: 5, fill: color, stroke: 'white', 'stroke-width': 1.5 });
-      dot.addEventListener('pointerenter', event => {
-        if (event.pointerType !== 'touch' && !event.buttons) showTooltip(dot, date, prices);
-      });
-      dot.addEventListener('pointerleave', event => {
-        if (event.pointerType !== 'touch' && activeDot === dot) hideTooltip();
-      });
-      dotTooltips.set(dot, () => showTooltip(dot, date, prices));
+      plottedDots.push({ x: dotX, y: dotY, showTooltip: () => showTooltip(dot, date, prices) });
       chart.append(dot);
       previous = point;
     }
@@ -135,15 +130,41 @@ function closeResults() {
   search.setAttribute('aria-expanded', 'false');
 }
 
+function nearbyDot(event) {
+  const bounds = chart.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * chart.clientWidth / bounds.width;
+  const y = (event.clientY - bounds.top) * chart.clientHeight / bounds.height;
+  let nearest;
+  let distanceSquared = 14 ** 2;
+  for (const dot of plottedDots) {
+    const candidateDistance = (dot.x - x) ** 2 + (dot.y - y) ** 2;
+    if (candidateDistance <= distanceSquared) {
+      nearest = dot;
+      distanceSquared = candidateDistance;
+    }
+  }
+  return nearest;
+}
+
 chart.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.pointerType !== 'touch') return;
-  touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target };
+  touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, dot: nearbyDot(event) };
 });
 
 chart.addEventListener('pointermove', event => {
+  if (event.pointerType !== 'touch') {
+    const dot = nearbyDot(event);
+    if (dot) dot.showTooltip();
+    else hideTooltip();
+    return;
+  }
   if (touchStart?.id === event.pointerId && Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 8) {
     touchStart = undefined;
   }
+});
+
+chart.addEventListener('pointerleave', event => {
+  if (event.pointerType !== 'touch') hideTooltip();
 });
 
 chart.addEventListener('pointercancel', event => {
@@ -152,11 +173,10 @@ chart.addEventListener('pointercancel', event => {
 
 chart.addEventListener('pointerup', event => {
   if (touchStart?.id !== event.pointerId) return;
-  const { x, y, target } = touchStart;
+  const { x, y, dot } = touchStart;
   touchStart = undefined;
   if (Math.hypot(event.clientX - x, event.clientY - y) > 8) return;
-  const showTooltip = dotTooltips.get(target);
-  if (showTooltip) showTooltip();
+  if (dot) dot.showTooltip();
   else hideTooltip();
 });
 
