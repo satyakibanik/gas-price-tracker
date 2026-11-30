@@ -83,6 +83,7 @@ a { color: var(--ink); text-underline-offset: 3px; }
   background: var(--ink);
   color: var(--surface);
   font-size: .875rem;
+  width: max-content;
   max-width: 100%;
 }
 .tooltip-update { margin-top: 4px; color: var(--muted); font-size: .75rem; }
@@ -228,7 +229,8 @@ button:disabled { cursor: default; opacity: .65; }
 #chart { font-size: 11px; }
 #chart line { stroke-width: 1.5px; }
 #chart line[stroke="#e1e8f0"] { stroke: var(--ink); stroke-opacity: .22; }
-#chart circle { stroke: var(--ink); stroke-width: 1.5px; }
+#chart circle { stroke: var(--ink); stroke-width: 1.5px; pointer-events: visibleFill; }
+#chart circle.tooltip-dot { stroke: var(--indigo); stroke-width: 4px; paint-order: stroke fill; }
 #chart circle[fill="#1759bd"] { fill: var(--steel); }
 #chart circle[fill="#a44c11"] { fill: var(--terracotta); }
 #chart circle[fill="#7944b4"] { fill: var(--muted); }

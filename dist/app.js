@@ -40,9 +40,19 @@ const pinned = new Set();
 let observations = [];
 let stationGrades = [];
 const selectedGrades = new Set(['unleaded']);
+let activeDot;
+let touchStart;
+const dotTooltips = new WeakMap();
+
+function hideTooltip() {
+  activeDot?.classList.remove('tooltip-dot');
+  activeDot = undefined;
+  tooltip.hidden = true;
+}
 
 function draw() {
-  tooltip.hidden = true;
+  hideTooltip();
+  touchStart = undefined;
   const visibleGrades = stationGrades.filter(([type]) => selectedGrades.has(type));
   if (!visibleGrades.length) return;
   const width = chart.clientWidth;
@@ -61,17 +71,12 @@ function draw() {
   const y = price => bottom - (price - low) * (bottom - top) / (high - low);
   chart.setAttribute('viewBox', `0 0 ${width} 264`);
   chart.replaceChildren();
-  const showTooltip = event => {
-    if (!event.isPrimary) return;
-    const bounds = chart.getBoundingClientRect();
-    const pointerX = event.clientX - bounds.left;
-    const pointerY = event.clientY - bounds.top;
-    if (pointerX < left || pointerX > right || pointerY < top || pointerY > bottom) {
-      tooltip.hidden = true;
-      return;
-    }
-    const [date, prices] = visibleObservations.reduce((nearest, entry) =>
-      Math.abs(x(day(entry[0])) - pointerX) < Math.abs(x(day(nearest[0])) - pointerX) ? entry : nearest);
+  const showTooltip = (dot, date, prices) => {
+    if (activeDot === dot) return;
+    activeDot?.classList.remove('tooltip-dot');
+    activeDot = dot;
+    dot.classList.add('tooltip-dot');
+    const dotX = dot.cx.baseVal.value, dotY = dot.cy.baseVal.value;
     const heading = document.createElement('strong');
     heading.textContent = dateLabel(day(date), true);
     tooltip.replaceChildren(heading);
@@ -83,19 +88,10 @@ function draw() {
     }
     tooltip.append(tooltipUpdate);
     tooltip.hidden = false;
-    tooltip.style.left = Math.max(0, Math.min(width - tooltip.offsetWidth, pointerX + 12)) + 'px';
-    tooltip.style.top = Math.max(0, pointerY - tooltip.offsetHeight - 10) + 'px';
+    tooltip.style.left = Math.max(0, Math.min(width - tooltip.offsetWidth, dotX - tooltip.offsetWidth / 2)) + 'px';
+    const above = dotY - tooltip.offsetHeight - 10;
+    tooltip.style.top = (above >= 0 ? above : dotY + 10) + 'px';
   };
-  chart.onpointermove = showTooltip;
-  chart.onpointerdown = event => {
-    if (event.pointerType !== 'touch' || !event.isPrimary) return;
-    chart.setPointerCapture(event.pointerId);
-    showTooltip(event);
-  };
-  chart.onpointerleave = event => {
-    if (event.pointerType !== 'touch') tooltip.hidden = true;
-  };
-  chart.onpointercancel = () => { tooltip.hidden = true; };
   const [latestDate, latestPrices] = visibleObservations.at(-1);
   const details = visibleGrades.filter(([type]) => Number.isFinite(latestPrices[type]))
     .map(([type]) => label(type) + ' ' + money(latestPrices[type]));
@@ -119,7 +115,15 @@ function draw() {
       if (previous && point.day === previous.day + 1) {
         chart.append(svg('line', { x1: x(previous.day), y1: y(previous.price), x2: x(point.day), y2: y(point.price), stroke: color, 'stroke-width': 2 }));
       }
-      const dot = svg('circle', { cx: x(point.day), cy: y(point.price), r: 5, fill: color, stroke: 'white', 'stroke-width': 1.5 });
+      const dotX = x(point.day), dotY = y(point.price);
+      const dot = svg('circle', { cx: dotX, cy: dotY, r: 5, fill: color, stroke: 'white', 'stroke-width': 1.5 });
+      dot.addEventListener('pointerenter', event => {
+        if (event.pointerType !== 'touch' && !event.buttons) showTooltip(dot, date, prices);
+      });
+      dot.addEventListener('pointerleave', event => {
+        if (event.pointerType !== 'touch' && activeDot === dot) hideTooltip();
+      });
+      dotTooltips.set(dot, () => showTooltip(dot, date, prices));
       chart.append(dot);
       previous = point;
     }
@@ -131,8 +135,33 @@ function closeResults() {
   search.setAttribute('aria-expanded', 'false');
 }
 
+chart.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.pointerType !== 'touch') return;
+  touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target };
+});
+
+chart.addEventListener('pointermove', event => {
+  if (touchStart?.id === event.pointerId && Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 8) {
+    touchStart = undefined;
+  }
+});
+
+chart.addEventListener('pointercancel', event => {
+  if (touchStart?.id === event.pointerId) touchStart = undefined;
+});
+
+chart.addEventListener('pointerup', event => {
+  if (touchStart?.id !== event.pointerId) return;
+  const { x, y, target } = touchStart;
+  touchStart = undefined;
+  if (Math.hypot(event.clientX - x, event.clientY - y) > 8) return;
+  const showTooltip = dotTooltips.get(target);
+  if (showTooltip) showTooltip();
+  else hideTooltip();
+});
+
 document.addEventListener('pointerdown', event => {
-  if (!chart.contains(event.target)) tooltip.hidden = true;
+  if (!chart.contains(event.target)) hideTooltip();
 });
 
 function saveSelection() {
